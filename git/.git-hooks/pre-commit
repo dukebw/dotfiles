@@ -1,0 +1,49 @@
+#!/bin/sh
+# Scan only what this branch/worktree added: commits since it forked from the
+# default branch, plus the staged changes about to be committed.
+#
+# Stream every branch commit's patch to trufflehog's stdin source. Its git
+# source clones every ref in the repository on every commit, even for a
+# one-commit scan. Export staged content separately because it is not yet in
+# HEAD.
+
+FLAGS="--only-verified --fail --no-update"
+rc=0
+
+top=$(git rev-parse --show-toplevel) || exit 1
+
+# --- Commits on this branch ------------------------------------------------
+if git rev-parse --verify -q HEAD >/dev/null; then
+  # Default branch, preferring the remote-tracking ref so unpushed commits on
+  # main itself are still covered.
+  base_ref=""
+  for ref in \
+    "$(git symbolic-ref -q --short refs/remotes/origin/HEAD 2>/dev/null)" \
+    origin/main origin/master main master; do
+    [ -n "$ref" ] && git rev-parse --verify -q "$ref^{commit}" >/dev/null && {
+      base_ref=$ref
+      break
+    }
+  done
+
+  base=""
+  [ -n "$base_ref" ] && base=$(git merge-base HEAD "$base_ref" 2>/dev/null)
+
+  if [ -n "$base" ] && [ "$base" != "$(git rev-parse HEAD)" ]; then
+    git log -p --no-ext-diff --no-color "$base"..HEAD |
+      trufflehog stdin $FLAGS || rc=$?
+  fi
+fi
+
+# --- Staged changes --------------------------------------------------------
+staged=$(mktemp -d) || exit 1
+trap 'rm -rf "$staged"' EXIT INT TERM
+
+git diff --cached --name-only -z --diff-filter=ACMR |
+  xargs -0 -r git checkout-index --prefix="$staged/" --
+
+if [ -n "$(ls -A "$staged")" ]; then
+  (cd "$staged" && trufflehog filesystem . $FLAGS) || rc=$?
+fi
+
+exit $rc
