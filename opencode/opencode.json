@@ -370,6 +370,25 @@
     },
     "baseten": {
       "models": {
+        "zai-org/GLM-5.4": {
+          "name": "GLM 5.4",
+          "capabilities": {
+            "tools": true,
+            "input": ["text", "image", "video"],
+            "output": ["text"]
+          },
+          "settings": {
+            "reasoningEffort": "max"
+          },
+          "limit": {
+            "context": 1048576
+          },
+          "variants": [
+            { "id": "low", "settings": { "reasoningEffort": "low" } },
+            { "id": "high", "settings": { "reasoningEffort": "high" } },
+            { "id": "max", "settings": { "reasoningEffort": "max" } }
+          ]
+        },
         "moonshotai/Kimi-K3": {
           "limit": {
             "context": 1048576,
