@@ -1,7 +1,10 @@
 {
   "model": "baseten-harness/moonshotai/kimi-k3-1-pro--baseten",
   "$schema": "https://opencode.ai/config.json",
-  "skills": ["~/work/baseten/mp/devenv/.claude/skills/gpu-reservation-api"],
+  "skills": [
+    "~/work/baseten/mp/devenv/.claude/skills/gpu-reservation-api",
+    "~/work/baseten/.claude/skills/sglang-development"
+  ],
   "policies": [
     { "action": "skill.use", "resource": "*", "effect": "deny" },
     { "action": "skill.use", "resource": "opencode", "effect": "allow" },
