@@ -372,6 +372,7 @@
       }
     },
     "baseten": {
+      "name": "Baseten MAPIs (personal key)",
       "models": {
         "zai-org/GLM-5.4": {
           "name": "GLM 5.4",
