@@ -109,6 +109,20 @@ review-pr 'https://github.com/basetenlabs/baseten/pull/28978 and org/repo#42'
 pbpaste | review-pr
 ```
 
+To review an entire GitHub stack, use `rp-stack`:
+
+```sh
+rp-stack 49975
+rp-stack https://github.com/basetenlabs/baseten/pull/49975
+rp-stack
+```
+
+`rp-stack` is deterministic and does not use LLM extraction; pass explicit PR
+numbers, URLs, or `owner/repo#number` refs (or put them on the clipboard). It
+reads the PR's GitHub stack (`stack` on the REST pull request API and
+`/repos/{owner}/{repo}/stacks/{number}`), expands it bottom-to-top, and opens
+one review tab per PR. A PR outside a stack just reviews that PR.
+
 Supported references are GitHub `/pull/<number>` URLs, `owner/repo#number`, and
 bare `#number` (using `--repo`, defaulting to `basetenlabs/baseten`). References
 are deduplicated case-insensitively in first-seen order, shown for one

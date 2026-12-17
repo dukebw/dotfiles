@@ -814,6 +814,136 @@ class ReviewPRTests(unittest.TestCase):
             captured["body"]["response_format"], {"type": "json_object"}
         )
 
+    def test_expand_stack_refs_uses_github_stack_api_and_dedupes(self):
+        calls = []
+
+        def fake_run(*args, **kwargs):
+            calls.append(args)
+            if args == ("gh", "api", "repos/org/repo/pulls/2"):
+                return json.dumps({"stack": {"number": 7}})
+            if args == ("gh", "api", "repos/org/repo/stacks/7"):
+                return json.dumps(
+                    {
+                        "pull_requests": [
+                            {"number": 1},
+                            {"number": 2},
+                            {"number": 3},
+                        ]
+                    }
+                )
+            if args == ("gh", "api", "repos/org/repo/pulls/3"):
+                return json.dumps({"stack": {"number": 7}})
+            if args == ("gh", "api", "repos/org/repo/pulls/9"):
+                return json.dumps({"stack": None})
+            raise AssertionError(args)
+
+        with mock.patch.object(review, "run", side_effect=fake_run):
+            self.assertEqual(
+                review.expand_stack_refs(review.PRRef("org/repo", 2)),
+                [
+                    review.PRRef("org/repo", 1),
+                    review.PRRef("org/repo", 2),
+                    review.PRRef("org/repo", 3),
+                ],
+            )
+            expanded = review.dedupe_refs(
+                member
+                for ref in [
+                    review.PRRef("org/repo", 2),
+                    review.PRRef("org/repo", 9),
+                    review.PRRef("org/repo", 3),
+                ]
+                for member in review.expand_stack_refs(ref)
+            )
+            self.assertEqual(
+                expanded,
+                [
+                    review.PRRef("org/repo", 1),
+                    review.PRRef("org/repo", 2),
+                    review.PRRef("org/repo", 3),
+                    review.PRRef("org/repo", 9),
+                ],
+            )
+
+    def test_main_expands_stack_flag_without_llm_extraction(self):
+        work = self.root / "work"
+        work.mkdir()
+        prepared = []
+
+        def fake_prepare(repo, number, _work):
+            prepared.append((repo, number))
+            metadata = self.root / f"meta-{number}"
+            metadata.mkdir(exist_ok=True)
+            return self.root / f"worktree-{number}", [], "base..head", metadata
+
+        stack_payloads = {
+            ("gh", "api", "repos/basetenlabs/baseten/pulls/2"): json.dumps(
+                {"stack": {"number": 7}}
+            ),
+            ("gh", "api", "repos/basetenlabs/baseten/stacks/7"): json.dumps(
+                {"pull_requests": [{"number": 1}, {"number": 2}, {"number": 3}]}
+            ),
+        }
+
+        def fake_run(*args, **kwargs):
+            if args[0] == "zellij":
+                return ""
+            return stack_payloads[args]
+
+        output = io.StringIO()
+        for argv, env in (
+            (
+                [
+                    "review-pr",
+                    "--stack",
+                    "https://github.com/basetenlabs/baseten/pull/2",
+                    "--yes",
+                ],
+                {"ZELLIJ_SESSION_NAME": "review-test"},
+            ),
+            (["review-pr", "--stack", "2", "--yes", "--prepare-only"], {}),
+        ):
+            prepared.clear()
+            with (
+                self.subTest(argv=argv),
+                mock.patch.object(review.Path, "home", return_value=self.root),
+                mock.patch.object(review, "run", side_effect=fake_run),
+                mock.patch.object(review, "prepare", side_effect=fake_prepare),
+                mock.patch.object(
+                    review,
+                    "extract_llm_refs",
+                    side_effect=AssertionError("Unexpected LLM extraction"),
+                ),
+                mock.patch.object(review.sys, "argv", argv),
+                mock.patch.dict(
+                    review.os.environ,
+                    {"ZELLIJ_SESSION_NAME": env.get("ZELLIJ_SESSION_NAME", "")},
+                ),
+                mock.patch.object(review.os, "execvp"),
+                contextlib.redirect_stdout(output),
+            ):
+                review.main()
+            self.assertEqual(
+                prepared,
+                [
+                    ("basetenlabs/baseten", 1),
+                    ("basetenlabs/baseten", 2),
+                    ("basetenlabs/baseten", 3),
+                ],
+            )
+        self.assertIn("Found 3 PR(s):", output.getvalue())
+
+    def test_stack_text_prefix_is_not_special(self):
+        with mock.patch.object(
+            review, "extract_llm_refs", side_effect=AssertionError("Unexpected LLM")
+        ):
+            refs, _ = review.resolve_refs(
+                "stack https://github.com/basetenlabs/baseten/pull/2",
+                "basetenlabs/baseten",
+                llm_mode="off",
+            )
+        self.assertEqual(refs, [review.PRRef("basetenlabs/baseten", 2)])
+
     def test_clipboard_parses_text_and_cancelling_skips_preparation(self):
         output = io.StringIO()
         with (

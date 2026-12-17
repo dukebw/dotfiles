@@ -189,6 +189,15 @@ rp() {
   fi
 }
 
+# Review every PR in the GitHub stack containing the given PR, or the clipboard.
+rp-stack() {
+  if (( $# )); then
+    "$HOME/.local/bin/review-pr" --stack "$@"
+  else
+    "$HOME/.local/bin/review-pr" --stack --clipboard
+  fi
+}
+
 oc() {
   command opencode "$@" "$PWD"
 }

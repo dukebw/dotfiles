@@ -288,6 +288,26 @@ Rules:
     return parse_llm_result(parse_llm_json(content), text, default_repo)
 
 
+def expand_stack_refs(ref):
+    pull = json.loads(
+        run("gh", "api", f"repos/{ref.repo}/pulls/{ref.number}")
+    )
+    stack_number = (pull.get("stack") or {}).get("number")
+    if not isinstance(stack_number, int) or stack_number <= 0:
+        return [ref]
+    data = json.loads(
+        run("gh", "api", f"repos/{ref.repo}/stacks/{stack_number}")
+    )
+    members = [
+        PRRef(ref.repo, item["number"])
+        for item in data.get("pull_requests", [])
+        if isinstance(item, dict)
+        and isinstance(item.get("number"), int)
+        and item["number"] > 0
+    ]
+    return members or [ref]
+
+
 def resolve_refs(text, default_repo, *, llm_mode="auto"):
     text = text.strip()
     if not text:
@@ -1020,6 +1040,11 @@ def main():
         help="Read PR references from the macOS clipboard",
     )
     parser.add_argument(
+        "--stack",
+        action="store_true",
+        help=argparse.SUPPRESS,
+    )
+    parser.add_argument(
         "--yes",
         "-y",
         action="store_true",
@@ -1052,6 +1077,8 @@ def main():
         parser.error("Use an owner/repo name")
     if args.clipboard and args.text:
         parser.error("Use --clipboard or positional text, not both")
+    if args.stack and args.llm:
+        parser.error("--stack does not use LLM extraction; remove --llm")
 
     direct = False
     unresolved = []
@@ -1076,7 +1103,13 @@ def main():
     if not direct:
         if not text.strip():
             raise RuntimeError("No text provided")
-        llm_mode = "force" if args.llm else "off" if args.no_llm else "auto"
+        llm_mode = (
+            "force"
+            if args.llm
+            else "off"
+            if args.no_llm or args.stack
+            else "auto"
+        )
         refs, unresolved = resolve_refs(text, args.repo, llm_mode=llm_mode)
         if not refs:
             if unresolved:
@@ -1085,6 +1118,13 @@ def main():
                     print(f"  {item}", file=sys.stderr)
                 raise RuntimeError("Could not resolve any PR references")
             raise RuntimeError("No PR references found")
+
+    if args.stack:
+        refs = dedupe_refs(
+            member for ref in refs for member in expand_stack_refs(ref)
+        )
+
+    if not direct or (args.stack and len(refs) > 1):
         if not args.yes:
             if not confirm_refs(refs, unresolved):
                 print("Review cancelled.")
