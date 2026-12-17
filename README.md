@@ -100,6 +100,29 @@ Requirements: `gh`, the `yukikotani231/gh-pr-review` extension, Python 3.12+,
 Zellij, and Neovim with Diffview. Use `review-pr 28978 --prepare-only` to prepare
 the workspace without opening views.
 
+For pasted text or multiple PRs, run `rp` (or `review-pr --clipboard`) to parse
+the clipboard, or pass text directly:
+
+```sh
+rp
+review-pr 'https://github.com/basetenlabs/baseten/pull/28978 and org/repo#42'
+pbpaste | review-pr
+```
+
+Supported references are GitHub `/pull/<number>` URLs, `owner/repo#number`, and
+bare `#number` (using `--repo`, defaulting to `basetenlabs/baseten`). References
+are deduplicated case-insensitively in first-seen order, shown for one
+confirmation, and opened as one review tab per PR. Text containing only explicit
+references is parsed locally. If no explicit reference is found, or prose
+contains additional `PR 123` mentions, `review-pr` asks
+`deepseek-ai/DeepSeek-V4.1-Flash-1214` on Baseten Model APIs for strict JSON
+extraction and accepts only candidates whose verbatim evidence contains the PR
+number. Configure with
+`REVIEW_PR_LLM_BASE_URL`, `REVIEW_PR_LLM_MODEL`, `REVIEW_PR_LLM_API_KEY`
+(falling back to `BASETEN_API_KEY`, including from `~/.env`), and
+`REVIEW_PR_LLM_REASONING_EFFORT`; use `--llm`/`--no-llm` to force or disable,
+and `--yes` to skip confirmation.
+
 ### Agent review
 
 Press `A` in gh-dash or run `review-pr 28978 --ai` to open both the normal manual

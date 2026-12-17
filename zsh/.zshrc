@@ -180,6 +180,15 @@ rlog() {
   "$HOME/.local/bin/rlog" "$@"
 }
 
+# Review PRs from explicit refs/text, or from the macOS clipboard by default.
+rp() {
+  if (( $# )); then
+    "$HOME/.local/bin/review-pr" "$@"
+  else
+    "$HOME/.local/bin/review-pr" --clipboard
+  fi
+}
+
 oc() {
   command opencode "$@" "$PWD"
 }

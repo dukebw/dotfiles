@@ -700,5 +700,231 @@ class ReviewPRTests(unittest.TestCase):
         self.assertEqual((source / "model.py").read_text(), "user edit\n")
 
 
+    def test_extract_regex_refs_dedupes_and_keeps_first_order(self):
+        text = (
+            "Slack: <https://github.com/basetenlabs/baseten/pull/28978|PR 28978>\n"
+            "also org/other#42 and #28978.\n"
+            "https://github.com/Org/Repo/pull/123/files#diff-x).\n"
+            "[link](https://github.com/a/b/pull/7)"
+        )
+        self.assertEqual(
+            review.extract_regex_refs(text, "basetenlabs/baseten"),
+            [
+                review.PRRef("basetenlabs/baseten", 28978),
+                review.PRRef("org/other", 42),
+                review.PRRef("Org/Repo", 123),
+                review.PRRef("a/b", 7),
+            ],
+        )
+        self.assertTrue(
+            review.has_unmatched_pr_mentions(
+                "PR #123 and PR 456",
+                review.extract_regex_refs("PR #123", "basetenlabs/baseten"),
+            )
+        )
+
+    def test_resolve_refs_uses_llm_only_for_unmatched_or_missing_refs(self):
+        explicit = "https://github.com/org/repo/pull/1 org/x#2"
+        with mock.patch.object(
+            review, "extract_llm_refs", side_effect=AssertionError("Unexpected LLM")
+        ):
+            refs, unresolved = review.resolve_refs(
+                explicit, "basetenlabs/baseten", llm_mode="auto"
+            )
+        self.assertEqual(
+            refs, [review.PRRef("org/repo", 1), review.PRRef("org/x", 2)]
+        )
+        self.assertEqual(unresolved, [])
+        with mock.patch.object(
+            review,
+            "extract_llm_refs",
+            return_value=([review.PRRef("basetenlabs/baseten", 456)], ["that one"]),
+        ) as llm:
+            refs, unresolved = review.resolve_refs(
+                "https://github.com/org/repo/pull/1 and PR 456",
+                "basetenlabs/baseten",
+                llm_mode="auto",
+            )
+        llm.assert_called_once()
+        self.assertEqual(
+            refs, [review.PRRef("org/repo", 1), review.PRRef("basetenlabs/baseten", 456)]
+        )
+        self.assertEqual(unresolved, ["that one"])
+
+    def test_extract_llm_refs_sends_schema_and_rejects_unverified_candidates(self):
+        payload = {
+            "choices": [
+                {
+                    "message": {
+                        "content": json.dumps(
+                            {
+                                "prs": [
+                                    {
+                                        "repo": None,
+                                        "number": 28978,
+                                        "evidence": "baseten PR 28978",
+                                    },
+                                    {
+                                        "repo": "org/other",
+                                        "number": 99,
+                                        "evidence": "org/other#99",
+                                    },
+                                    {
+                                        "repo": "org/other",
+                                        "number": 12,
+                                        "evidence": "baseten PR 28978",
+                                    },
+                                ],
+                                "unresolved": ["the flashinfer one"],
+                            }
+                        )
+                    }
+                }
+            ]
+        }
+        captured = {}
+
+        def fake_urlopen(request, timeout=0):
+            captured["url"] = request.full_url
+            captured["body"] = json.loads(request.data)
+            captured["auth"] = request.get_header("Authorization")
+            return io.BytesIO(json.dumps(payload).encode())
+
+        text = "Please review baseten PR 28978 and the flashinfer one"
+        with (
+            mock.patch.dict(
+                review.os.environ,
+                {
+                    "REVIEW_PR_LLM_API_KEY": "test-key",
+                    "REVIEW_PR_LLM_MODEL": "test-model",
+                    "REVIEW_PR_LLM_BASE_URL": "http://llm.test/v1",
+                },
+            ),
+            mock.patch.object(
+                review.urllib.request, "urlopen", side_effect=fake_urlopen
+            ),
+        ):
+            refs, unresolved = review.extract_llm_refs(text, "basetenlabs/baseten")
+        self.assertEqual(refs, [review.PRRef("basetenlabs/baseten", 28978)])
+        self.assertEqual(unresolved, ["the flashinfer one"])
+        self.assertEqual(captured["url"], "http://llm.test/v1/chat/completions")
+        self.assertEqual(captured["auth"], "Bearer test-key")
+        self.assertEqual(captured["body"]["model"], "test-model")
+        self.assertEqual(
+            captured["body"]["response_format"], {"type": "json_object"}
+        )
+
+    def test_clipboard_parses_text_and_cancelling_skips_preparation(self):
+        output = io.StringIO()
+        with (
+            mock.patch.object(
+                review,
+                "run",
+                return_value="look at https://github.com/org/repo/pull/5",
+            ) as run,
+            mock.patch.object(review, "read_confirmation", return_value="n") as confirm,
+            mock.patch.object(
+                review, "prepare", side_effect=AssertionError("Unexpected prepare")
+            ),
+            mock.patch.object(review.sys, "argv", ["review-pr", "--clipboard"]),
+            contextlib.redirect_stdout(output),
+        ):
+            review.main()
+        run.assert_any_call("pbpaste")
+        confirm.assert_called_once()
+        self.assertIn("org/repo#5", output.getvalue())
+        self.assertIn("Review cancelled.", output.getvalue())
+
+    def test_main_opens_multiple_reviews_from_text_with_one_confirmation(self):
+        work = self.root / "work"
+        work.mkdir()
+        self.checkout = self.checkout.rename(work / "baseten")
+        baseline = review.git(self.checkout, "rev-parse", "HEAD")
+        (self.checkout / "file").write_text("PR change\n")
+        head = self.commit(self.checkout)
+        for number in (1, 2):
+            review.git(self.checkout, "update-ref", f"refs/pull/{number}/head", head)
+        execute = review.run
+        opened, prompts = [], []
+
+        def local_tools(*args, **kwargs):
+            if args[:3] == ("gh", "pr", "view"):
+                return json.dumps({"headRefOid": head, "baseRefOid": baseline})
+            if args[0] == "zellij":
+                opened.append(args)
+                return ""
+            args = tuple(
+                str(self.checkout)
+                if arg == "https://github.com/basetenlabs/baseten.git"
+                else arg
+                for arg in args
+            )
+            return execute(*args, **kwargs)
+
+        with (
+            mock.patch.object(review.Path, "home", return_value=self.root),
+            mock.patch.object(review, "run", side_effect=local_tools),
+            mock.patch.object(
+                review,
+                "read_confirmation",
+                side_effect=lambda prompt: prompts.append(prompt) or "",
+            ),
+            mock.patch.object(
+                review.sys,
+                "argv",
+                [
+                    "review-pr",
+                    "https://github.com/basetenlabs/baseten/pull/1 "
+                    "and basetenlabs/baseten#2",
+                ],
+            ),
+            mock.patch.dict(review.os.environ, {"ZELLIJ_SESSION_NAME": "review-test"}),
+        ):
+            review.main()
+        self.assertEqual(len(prompts), 1)
+        self.assertEqual(len(opened), 2)
+        for number, call in zip((1, 2), opened):
+            view = Path(call[-1])
+            self.assertEqual(call[:4], ("zellij", "action", "new-tab", "--layout"))
+            contents = view.read_text()
+            self.assertIn(f'pane name="GitHub review #{number}"', contents)
+            self.assertEqual(
+                re.findall(r'^\s*tab name="([^"]+)"', contents, re.M), [f"PR {number}"]
+            )
+        self.assertTrue((work / "baseten-pr1").is_dir())
+        self.assertTrue((work / "baseten-pr2").is_dir())
+
+    def test_main_combines_tabs_for_multiple_reviews_outside_zellij(self):
+        work = self.root / "work"
+        work.mkdir()
+
+        def fake_prepare(repo, number, _work):
+            metadata = self.root / f"meta{number}"
+            metadata.mkdir()
+            return self.root / f"worktree{number}", [], "base..head", metadata
+
+        with (
+            mock.patch.object(review.Path, "home", return_value=self.root),
+            mock.patch.object(review, "prepare", side_effect=fake_prepare),
+            mock.patch.object(
+                review.sys, "argv", ["review-pr", "1", "2", "--yes"]
+            ),
+            mock.patch.dict(review.os.environ, {"ZELLIJ_SESSION_NAME": ""}),
+            mock.patch.object(review.os, "execvp") as attach,
+        ):
+            review.main()
+        attach.assert_called_once()
+        self.assertEqual(attach.call_args[0][0], "zellij")
+        argv = attach.call_args[0][1]
+        self.assertEqual(argv[:2], ["zellij", "--layout"])
+        contents = Path(argv[2]).read_text()
+        self.assertIn('tab name="PR 1" focus=true', contents)
+        self.assertIn('tab name="PR 2" {', contents)
+        self.assertNotIn('tab name="PR 2" focus=true', contents)
+        self.assertEqual(
+            re.findall(r'pane name="GitHub review #(\d+)"', contents), ["1", "2"]
+        )
+
+
 if __name__ == "__main__":
     unittest.main()
