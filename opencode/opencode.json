@@ -1,5 +1,5 @@
 {
-  "model": "baseten-harness/moonshotai/kimi-k3-1-pro--baseten",
+  "model": "baseten-harness/deepseek-ai/deepseek-v4-1-flash-1214--baseten",
   "$schema": "https://opencode.ai/config.json",
   "skills": [
     "~/work/baseten/mp/devenv/.claude/skills/gpu-reservation-api",
@@ -162,6 +162,38 @@
           "compatibility": {
             "supportsThinkingBlockBinding": true
           }
+        },
+        "deepseek-ai/deepseek-v4-1-flash-1214--baseten": {
+          "variants": [
+            {
+              "id": "low",
+              "settings": {
+                "effort": "low",
+                "thinking": { "display": "summarized", "type": "adaptive" }
+              }
+            },
+            {
+              "id": "high",
+              "settings": {
+                "effort": "high",
+                "thinking": { "display": "summarized", "type": "adaptive" }
+              }
+            },
+            {
+              "id": "xhigh",
+              "settings": {
+                "effort": "xhigh",
+                "thinking": { "display": "summarized", "type": "adaptive" }
+              }
+            },
+            {
+              "id": "max",
+              "settings": {
+                "effort": "max",
+                "thinking": { "display": "summarized", "type": "adaptive" }
+              }
+            }
+          ]
         }
       }
     },
@@ -527,9 +559,9 @@
     }
   ],
   "agents": {
-    "build": { "model": "baseten-harness/moonshotai/kimi-k3-1-pro--baseten" },
-    "explore": { "model": "baseten-harness/moonshotai/kimi-k3-1-pro--baseten" },
-    "general": { "model": "baseten-harness/moonshotai/kimi-k3-1-pro--baseten" }
+    "build": { "model": "baseten-harness/deepseek-ai/deepseek-v4-1-flash-1214--baseten#max" },
+    "explore": { "model": "baseten-harness/deepseek-ai/deepseek-v4-1-flash-1214--baseten#max" },
+    "general": { "model": "baseten-harness/deepseek-ai/deepseek-v4-1-flash-1214--baseten#max" }
   },
   "lsp": {
     "pyright": {
