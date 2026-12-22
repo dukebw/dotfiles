@@ -72,6 +72,15 @@ ZSH_THEME="robbyrussell"
 # Add wisely, as too many plugins slow down shell startup.
 plugins=(git vi-mode)
 
+# Cache omp's zsh completions in oh-my-zsh's completions dir (on fpath) so
+# compinit loads them without eval'ing `omp completions` on every startup.
+OMP_COMPLETION="${ZSH_CACHE_DIR:-$ZSH/cache}/completions/_omp"
+if [[ -x "$HOME/.local/bin/omp" && ! -s "$OMP_COMPLETION" ]]; then
+  mkdir -p "${OMP_COMPLETION:h}"
+  "$HOME/.local/bin/omp" completions zsh >| "$OMP_COMPLETION" 2>/dev/null
+fi
+unset OMP_COMPLETION
+
 source $ZSH/oh-my-zsh.sh
 
 # User configuration
@@ -132,13 +141,20 @@ lidawake() {
 # Homebrew
 eval "$(/opt/homebrew/bin/brew shellenv)"
 
+# nvm: put the default Node.js (nvm default -> v26.3.0) on PATH without
+# sourcing nvm.sh, and load nvm itself on first use. After changing the default
+# version, update this path (and the one in ~/.zprofile).
 export NVM_DIR="$HOME/.nvm"
-[ -s "$NVM_DIR/nvm.sh" ] && \. "$NVM_DIR/nvm.sh"  # This loads nvm
-[ -s "$NVM_DIR/bash_completion" ] && \. "$NVM_DIR/bash_completion"  # This loads nvm bash_completion
-if command -v nvm >/dev/null 2>&1; then
-  path=("${(@)path:#$NVM_DIR/versions/node/*/bin}")
-  nvm use --silent default >/dev/null
+if [[ -d "$NVM_DIR/versions/node/v26.3.0/bin" ]]; then
+  path=("$NVM_DIR/versions/node/v26.3.0/bin" "${(@)path:#$NVM_DIR/versions/node/*/bin}")
+  export NVM_BIN="$NVM_DIR/versions/node/v26.3.0/bin"
+  export NVM_INC="$NVM_DIR/versions/node/v26.3.0/include/node"
 fi
+nvm() {
+  unset -f nvm
+  [ -s "$NVM_DIR/nvm.sh" ] && \. "$NVM_DIR/nvm.sh"
+  nvm "$@"
+}
 
 # pnpm
 export PNPM_HOME="$HOME/Library/pnpm"
@@ -148,10 +164,16 @@ case ":$PATH:" in
 esac
 # pnpm end
 
-# pyenv
+# pyenv: keep shims on PATH and defer `pyenv init` until pyenv is first used.
 export PYENV_ROOT="$HOME/.pyenv"
+export PYENV_SHELL=zsh
 [[ -d $PYENV_ROOT/bin ]] && export PATH="$PYENV_ROOT/bin:$PATH"
-eval "$(pyenv init -)"
+[[ -d $PYENV_ROOT/shims ]] && export PATH="$PYENV_ROOT/shims:$PATH"
+pyenv() {
+  unset -f pyenv
+  eval "$(command pyenv init -)"
+  pyenv "$@"
+}
 
 # Rust/Cargo
 . "$HOME/.cargo/env"
@@ -167,9 +189,6 @@ export EDITOR=nvim
 # fd alias (hidden files)
 alias fdh="fd --hidden --no-ignore"
 export PATH="$HOME/.local/bin:$PATH"
-if command -v omp >/dev/null 2>&1; then
-  eval "$(omp completions zsh)"
-fi
 
 # Remote log runner wrapper.
 r() {
