@@ -559,9 +559,10 @@
     }
   ],
   "agents": {
-    "build": { "model": "baseten-harness/deepseek-ai/deepseek-v4-1-flash-1214--baseten#max" },
-    "explore": { "model": "baseten-harness/deepseek-ai/deepseek-v4-1-flash-1214--baseten#max" },
-    "general": { "model": "baseten-harness/deepseek-ai/deepseek-v4-1-flash-1214--baseten#max" }
+    "build": { "model": "baseten-harness/deepseek-ai/deepseek-v4-1-flash-1214-fast--baseten" },
+    "plan": { "model": "baseten-harness/deepseek-ai/deepseek-v4-1-flash-1214-fast--baseten" },
+    "explore": { "model": "baseten-harness/deepseek-ai/deepseek-v4-1-flash-1214-fast--baseten" },
+    "general": { "model": "baseten-harness/deepseek-ai/deepseek-v4-1-flash-1214-fast--baseten" }
   },
   "lsp": {
     "pyright": {
