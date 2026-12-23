@@ -52,7 +52,7 @@
         "url": "https://mcp.supabase.com/mcp?project_ref=xpxgrxzjjxjfmvdkqosx&features=database"
       },
       "granola": {
-        "disabled": true,
+        "disabled": false,
         "type": "remote",
         "url": "https://mcp.granola.ai/mcp"
       },
@@ -140,6 +140,40 @@
     }
   },
   "providers": {
+    "mapi-canary": {
+      "name": "MAPI Canary (local port-forward)",
+      "package": "@opencode-ai/ai/providers/openai-compatible",
+      "settings": {
+        "baseURL": "http://127.0.0.1:18001/v1",
+        "apiKey": "unused"
+      },
+      "options": {},
+      "models": {
+        "deepseek-ai/DeepSeek-V4.1-Flash-1214": {
+          "name": "DeepSeek V4.1 Flash 1214 (GB300 canary)",
+          "family": "deepseek-flash",
+          "capabilities": {
+            "tools": true,
+            "input": ["text", "image"],
+            "output": ["text"]
+          },
+          "compatibility": {
+            "reasoningField": "reasoning_content"
+          },
+          "limit": {
+            "context": 1048576,
+            "output": 262144
+          },
+          "variants": [
+            { "id": "none", "settings": { "reasoningEffort": "none" } },
+            { "id": "low", "settings": { "reasoningEffort": "low" } },
+            { "id": "high", "settings": { "reasoningEffort": "high" } },
+            { "id": "xhigh", "settings": { "reasoningEffort": "xhigh" } },
+            { "id": "max", "settings": { "reasoningEffort": "max" } }
+          ]
+        }
+      }
+    },
     "baseten-harness": {
       "name": "Baseten Grid",
       "models": {
@@ -483,6 +517,29 @@
         },
         "deepseek-ai/DeepSeek-V4.1-Flash-1017-Fast": {
           "name": "DeepSeek V4.1 Flash 1017 Fast",
+          "family": "deepseek-flash",
+          "capabilities": {
+            "tools": true,
+            "input": ["text", "image"],
+            "output": ["text"]
+          },
+          "compatibility": {
+            "reasoningField": "reasoning_content"
+          },
+          "limit": {
+            "context": 1048576,
+            "output": 262144
+          },
+          "variants": [
+            { "id": "none", "settings": { "reasoningEffort": "none" } },
+            { "id": "low", "settings": { "reasoningEffort": "low" } },
+            { "id": "high", "settings": { "reasoningEffort": "high" } },
+            { "id": "xhigh", "settings": { "reasoningEffort": "xhigh" } },
+            { "id": "max", "settings": { "reasoningEffort": "max" } }
+          ]
+        },
+        "deepseek-ai/DeepSeek-V4.1-Flash-1214": {
+          "name": "DeepSeek V4.1 Flash 1214",
           "family": "deepseek-flash",
           "capabilities": {
             "tools": true,
