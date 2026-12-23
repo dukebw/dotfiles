@@ -28,6 +28,8 @@ export OPENCODE_DISABLE_AUTOUPDATE=1
 
 /usr/bin/caffeinate -i -w $$ &
 while true; do
-  "$opencode_bin" service start >/dev/null
+  if ! /usr/bin/nc -z -w 2 127.0.0.1 4096 >/dev/null 2>&1; then
+    "$opencode_bin" service start >/dev/null
+  fi
   sleep 30
 done
